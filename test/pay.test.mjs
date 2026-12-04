@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { buildSolanaPayQuote } from "../src/core.mjs";
 
 const sampleRates = {
@@ -71,5 +72,37 @@ test("does not label missing or invalid volume as healthy liquidity", () => {
     assert.equal(q.liquidityOk, null);
     assert.match(q.plainEnglishSummary, /unknown|unavailable/i);
     assert.doesNotMatch(q.plainEnglishSummary, /healthy/i);
+  }
+});
+
+test("rejects malformed JSON price types instead of coercing them", () => {
+  for (const usd of [true, [2], "100", {}, null]) {
+    assert.throws(() => buildSolanaPayQuote({ rates: { solana: { usd } }, fiatAmount: 10, recipient }), /rate/i);
+  }
+});
+
+test("malformed optional USD and volume fields remain unknown", () => {
+  for (const value of [true, [200000], "200000", {}, null]) {
+    const q = buildSolanaPayQuote({ rates: { solana: { eur: 90, usd: value, usd_24h_vol: value } }, fiatAmount: 45, fiatCurrency: "eur", recipient });
+    assert.equal(q.usdEquivalent, null);
+    assert.equal(q.vol24hUsd, null);
+    assert.equal(q.liquidityOk, null);
+  }
+});
+
+test("rejects rounded base-unit amounts above the transfer u64 limit", () => {
+  for (const [tokenSymbol, id, fiatAmount] of [["SOL", "solana", 2e10], ["USDC", "usd-coin", 2e13]]) {
+    assert.throws(() => buildSolanaPayQuote({ rates: { [id]: { usd: 1 } }, fiatAmount, tokenSymbol, recipient }), /transfer|limit/i);
+  }
+  assert.equal(buildSolanaPayQuote({ rates: { solana: { usd: 1 } }, fiatAmount: 1e10, recipient }).tokenAmountText, "10000000000");
+});
+
+test("CLI rejects supplied flags without values before requesting prices", () => {
+  for (const flag of ["--amount", "--token", "--fiat", "--to"]) {
+    const args = flag === "--to" ? [flag] : ["--to", recipient, flag];
+    const code = `globalThis.fetch = async () => { throw new Error("Network forbidden in CLI regression test"); }; process.argv = ["node", "cli", ...${JSON.stringify(args)}]; await import(${JSON.stringify(new URL("../src/cli.mjs", import.meta.url).href)});`;
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", timeout: 3000 });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /requires a value/i);
   }
 });

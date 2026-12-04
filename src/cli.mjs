@@ -3,7 +3,9 @@ import { fetchMultiCurrencyRates, buildSolanaPayQuote, validateMerchantRecipient
 
 function getFlag(args, name, fallback) {
   const idx = args.indexOf(name);
-  return idx !== -1 && args[idx + 1] ? args[idx + 1] : fallback;
+  if (idx === -1) return fallback;
+  if (!args[idx + 1] || args[idx + 1].startsWith("--")) throw new Error(`${name} requires a value`);
+  return args[idx + 1];
 }
 
 async function main() {

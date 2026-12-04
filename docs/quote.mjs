@@ -33,17 +33,19 @@ export function buildSolanaPayQuote({ rates, fiatAmount, fiatCurrency = "usd", t
   if (!SUPPORTED_FIATS.includes(fiat)) throw new Error(`Unsupported fiat: ${fiat}`);
   if (!Number.isFinite(fiatAmount) || fiatAmount <= 0) throw new Error("fiatAmount must be a finite positive numeric value");
   const priceObj = rates?.[token.id];
-  const unitFiatPrice = Number(priceObj?.[fiat]);
+  const unitFiatPrice = priceObj?.[fiat];
   if (!Number.isFinite(unitFiatPrice) || unitFiatPrice <= 0) throw new Error(`Missing or invalid CoinGecko rate for ${sym}/${fiat.toUpperCase()}`);
   const rawAmount = fiatAmount / unitFiatPrice;
   if (!Number.isFinite(rawAmount) || rawAmount >= 1e21) throw new Error("Token amount cannot be represented as a finite plain decimal");
   const fixedAmount = rawAmount.toFixed(token.decimals);
+  if (BigInt(fixedAmount.replace(".", "")) > 18446744073709551615n) throw new Error("Token amount exceeds the transfer base-unit limit");
   const tokenAmount = Number(fixedAmount);
   if (tokenAmount <= 0) throw new Error("Bill is too small for this token's amount precision");
   const tokenAmountText = fixedAmount.replace(/0+$/, "").replace(/\.$/, "");
-  const usdValue = tokenAmount * Number(priceObj?.usd);
+  const usdPrice = priceObj?.usd;
+  const usdValue = Number.isFinite(usdPrice) && usdPrice > 0 ? tokenAmount * usdPrice : NaN;
   const usdEquivalent = Number.isFinite(usdValue) && usdValue > 0 ? Number(usdValue.toFixed(2)) : null;
-  const volume = Number(priceObj?.usd_24h_vol);
+  const volume = priceObj?.usd_24h_vol;
   const vol24hUsd = Number.isFinite(volume) && volume > 0 ? volume : null;
   // Legacy activity proxy only: trading volume cannot establish pool liquidity.
   const liquidityOk = vol24hUsd === null ? null : vol24hUsd >= 100000;
