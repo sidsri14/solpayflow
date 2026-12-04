@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-import { fetchMultiCurrencyRates, buildSolanaPayQuote } from "./core.mjs";
+import { fetchMultiCurrencyRates, buildSolanaPayQuote, validateMerchantRecipient } from "./core.mjs";
 
 function getFlag(args, name, fallback) {
   const idx = args.indexOf(name);
-  return idx !== -1 && args[idx + 1] ? args[idx + 1] : fallback;
+  if (idx === -1) return fallback;
+  if (!args[idx + 1] || args[idx + 1].startsWith("--")) throw new Error(`${name} requires a value`);
+  return args[idx + 1];
 }
 
 async function main() {
@@ -11,7 +13,7 @@ async function main() {
   const amount = Number(getFlag(args, "--amount", "25"));
   const fiat = getFlag(args, "--fiat", "eur");
   const token = getFlag(args, "--token", "SOL");
-  const recipient = getFlag(args, "--to", "11111111111111111111111111111111");
+  const recipient = validateMerchantRecipient(getFlag(args, "--to", ""));
 
   const rates = await fetchMultiCurrencyRates();
   const quote = buildSolanaPayQuote({
