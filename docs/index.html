@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SolPayFlow — Pay With Any Token on Solana</title>
+  <title>SolPayFlow — Solana Pay Quote Prototype</title>
   <style>
     :root { --bg:#0b1018; --card:#131b27; --border:#253348; --text:#f0f6fc; --muted:#8b949e; --green:#3fb950; --accent:#2dd4bf; }
     * { box-sizing: border-box; }
@@ -29,7 +29,7 @@
     <header>
       <div>
         <h1>SolPayFlow</h1>
-        <div style="color:var(--muted); font-size:0.92rem;">Pay in any local currency with any Solana token</div>
+        <div style="color:var(--muted); font-size:0.92rem;">Local-currency quotes for six supported Solana tokens</div>
       </div>
       <button id="walletBtn">Connect Solana Wallet</button>
     </header>
@@ -37,11 +37,11 @@
     <div class="card">
       <div class="row">
         <div>
-          <label>Bill Amount</label>
-          <input id="fiatAmount" type="number" value="25" min="0.01" step="0.01" />
+          <label for="fiatAmount">Bill Amount</label>
+          <input id="fiatAmount" type="number" value="25" min="0" step="any" />
         </div>
         <div>
-          <label>Local Currency</label>
+          <label for="fiatCurrency">Local Currency</label>
           <select id="fiatCurrency">
             <option value="usd">USD ($)</option>
             <option value="eur" selected>EUR (€)</option>
@@ -56,7 +56,7 @@
       </div>
       <div class="row">
         <div>
-          <label>Pay With Token</label>
+          <label for="tokenSymbol">Pay With Token</label>
           <select id="tokenSymbol">
             <option value="SOL">SOL (Solana)</option>
             <option value="USDC">USDC</option>
@@ -67,85 +67,30 @@
           </select>
         </div>
         <div>
-          <label>Merchant Solana Address</label>
-          <input id="recipient" value="GsbwXfJraMomNxBcjYLcG3mxkBUiyWXAB32fGbSQQRdW" />
+          <label for="recipient">Merchant Solana Address</label>
+          <input id="recipient" placeholder="Enter the merchant?s Solana address" autocomplete="off" />
         </div>
       </div>
-      <button class="primary" onclick="getQuote()">Get Live Checkout Quote &amp; Solana Pay Link</button>
+      <button id="quoteBtn" class="primary" type="button">Get Live Checkout Quote &amp; Solana Pay Link</button>
 
-      <div id="result" class="quote-box" style="display:none;"></div>
+      <p id="status" role="status">Enter the merchant address and request a fresh quote.</p>
+      <div id="checkout" class="quote-box" hidden>
+        <div id="amount" class="big"></div>
+        <p id="summary"></p>
+        <p id="slot"></p>
+        <div id="uri" class="uri"></div>
+        <p><a id="payLink">Open in Solana Wallet</a></p>
+        <button id="copyBtn" type="button">Copy Solana Pay URI</button>
+      </div>
     </div>
 
     <footer>
       Live exchange rates provided by <a href="https://www.coingecko.com/" target="_blank" rel="noopener">CoinGecko</a> &amp; Solana Mainnet JSON-RPC.
+      Prototype: rounded, indicative quotes; no automatic swaps, USDC settlement or payment confirmation.<br />
       Open-source MIT &mdash; <a href="https://github.com/sidsri14/solpayflow" target="_blank" rel="noopener">github.com/sidsri14/solpayflow</a>.
     </footer>
   </div>
 
-  <script>
-    const TOKENS = {
-      SOL: { id: "solana", mint: null, decimals: 9 },
-      USDC: { id: "usd-coin", mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6 },
-      JUP: { id: "jupiter-exchange-solana", mint: "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", decimals: 6 },
-      BONK: { id: "bonk", mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", decimals: 5 },
-      RAY: { id: "raydium", mint: "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R", decimals: 6 },
-      WIF: { id: "dogwifcoin", mint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", decimals: 6 },
-    };
-
-    document.getElementById("walletBtn").addEventListener("click", async () => {
-      const provider = window.solana || window.phantom?.solana;
-      if (!provider) { alert("No Solana wallet extension (Phantom/Solflare) detected."); return; }
-      try {
-        const r = await provider.connect();
-        document.getElementById("walletBtn").textContent = "Connected: " + r.publicKey.toString().slice(0, 6) + "...";
-      } catch (e) {
-        alert("Cancelled: " + e.message);
-      }
-    });
-
-    async function getQuote() {
-      const amt = Number(document.getElementById("fiatAmount").value || 25);
-      const fiat = document.getElementById("fiatCurrency").value;
-      const sym = document.getElementById("tokenSymbol").value;
-      const recipient = document.getElementById("recipient").value.trim();
-      const tok = TOKENS[sym];
-      const out = document.getElementById("result");
-      out.style.display = "block";
-      out.innerHTML = "Fetching live CoinGecko multi-currency rate &amp; Solana slot...";
-
-      try {
-        const [cgRes, rpcRes] = await Promise.all([
-          fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${tok.id}&vs_currencies=${fiat},usd&include_24hr_vol=true`),
-          fetch("https://solana-rpc.publicnode.com", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSlot" })
-          })
-        ]);
-        const cg = await cgRes.json();
-        const rpc = await rpcRes.json();
-        const rate = Number(cg[tok.id]?.[fiat] || 0);
-        const vol = Number(cg[tok.id]?.usd_24h_vol || 0);
-        const tokenAmt = Number((amt / rate).toFixed(Math.min(6, tok.decimals)));
-        const params = new URLSearchParams({ amount: String(tokenAmt), label: "SolPayFlow Merchant", message: `${amt} ${fiat.toUpperCase()} checkout` });
-        if (tok.mint) params.set("spl-token", tok.mint);
-        const uri = `solana:${recipient}?${params.toString()}`;
-
-        out.innerHTML = `
-          <div class="big">Pay ${tokenAmt} ${sym}</div>
-          <div style="color:var(--muted); margin-top:4px;">for ${amt} ${fiat.toUpperCase()} (1 ${sym} = ${rate} ${fiat.toUpperCase()})</div>
-          <div style="margin-top:8px;">Liquidity Check: <strong>${vol >= 100000 ? "Healthy" : "Thin"}</strong> ($${Math.round(vol).toLocaleString()} 24h volume)</div>
-          <div style="color:var(--muted); font-size:0.85rem; margin-top:4px;">Solana Mainnet Slot: ${rpc.result || "live"}</div>
-          <div class="uri">${uri}</div>
-          <div style="margin-top:10px; display:flex; gap:8px;">
-            <a href="${uri}" style="text-decoration:none;"><button type="button">Open in Solana Wallet</button></a>
-            <button type="button" onclick="navigator.clipboard.writeText('${uri}')">Copy Solana Pay URI</button>
-          </div>
-        `;
-      } catch (e) {
-        out.innerHTML = "Error: " + e.message;
-      }
-    }
-    getQuote();
-  </script>
+  <script type="module" src="./app.mjs"></script>
 </body>
 </html>
