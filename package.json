@@ -1,0 +1,14 @@
+{
+  "name": "solpayflow",
+  "version": "1.0.0",
+  "description": "Pay With Any Token — Consumer Solana Pay & Multi-Currency Checkout powered by CoinGecko API and Solana Mainnet RPC",
+  "type": "module",
+  "bin": {
+    "solpayflow": "./src/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "quote": "node src/cli.mjs quote"
+  },
+  "license": "MIT"
+}
