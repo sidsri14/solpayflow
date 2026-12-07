@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { fetchMultiCurrencyRates, buildSolanaPayQuote } from "./core.mjs";
+import { SUPPORTED_TOKENS, fetchMultiCurrencyRates, fetchTokenPoolReserve, buildSolanaPayQuote } from "./core.mjs";
 
 function getFlag(args, name, fallback) {
   const idx = args.indexOf(name);
@@ -12,14 +12,19 @@ async function main() {
   const fiat = getFlag(args, "--fiat", "eur");
   const token = getFlag(args, "--token", "SOL");
   const recipient = getFlag(args, "--to", "11111111111111111111111111111111");
+  const mint = SUPPORTED_TOKENS[token.toUpperCase()]?.mint || null;
 
-  const rates = await fetchMultiCurrencyRates();
+  const [rates, poolReserveUsd] = await Promise.all([
+    fetchMultiCurrencyRates(),
+    fetchTokenPoolReserve(mint),
+  ]);
   const quote = buildSolanaPayQuote({
     rates,
     fiatAmount: amount,
     fiatCurrency: fiat,
     tokenSymbol: token,
     recipient,
+    poolReserveUsd,
   });
   console.log(JSON.stringify(quote, null, 2));
 }

@@ -20,6 +20,22 @@ export async function fetchMultiCurrencyRates(apiKey = process.env.COINGECKO_API
   return res.json();
 }
 
+export async function fetchTokenPoolReserve(mint, apiKey = process.env.COINGECKO_API_KEY) {
+  if (!apiKey || !mint) return null;
+  try {
+    const res = await fetch(
+      `https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/pools`,
+      { headers: { "x-cg-pro-api-key": apiKey } }
+    );
+    if (!res.ok) return null;
+    const json = await res.json();
+    const reserves = (json.data || []).map((p) => Number(p.attributes?.reserve_in_usd || 0));
+    return reserves.length > 0 ? Math.max(...reserves) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function buildSolanaPayQuote({
   rates,
   fiatAmount,
@@ -28,6 +44,7 @@ export function buildSolanaPayQuote({
   recipient = "11111111111111111111111111111111",
   label = "SolPayFlow Merchant",
   memo = "Checkout",
+  poolReserveUsd = null,
 }) {
   const sym = tokenSymbol.toUpperCase();
   const fiat = fiatCurrency.toLowerCase();
@@ -54,10 +71,11 @@ export function buildSolanaPayQuote({
   }
   const solanaPayUri = `solana:${recipient}?${params.toString()}`;
 
-  const liquidityOk = vol24hUsd === 0 ? true : vol24hUsd >= 100000;
+  const liquidityOk = (vol24hUsd === 0 ? true : vol24hUsd >= 100000) && (poolReserveUsd === null || poolReserveUsd >= 25000);
+  const poolNote = poolReserveUsd !== null ? ` Deepest DEX pool reserve: $${Math.round(poolReserveUsd).toLocaleString("en-US")}.` : "";
   const plainEnglishSummary = liquidityOk
-    ? `Pay ${tokenAmount} ${sym} (~${fiatAmount} ${fiat.toUpperCase()}). Healthy 24h market liquidity ($${Math.round(vol24hUsd).toLocaleString("en-US")}).`
-    : `Pay ${tokenAmount} ${sym} (~${fiatAmount} ${fiat.toUpperCase()}). Caution: thin 24h liquidity ($${Math.round(vol24hUsd).toLocaleString("en-US")}).`;
+    ? `Pay ${tokenAmount} ${sym} (~${fiatAmount} ${fiat.toUpperCase()}). Healthy 24h market liquidity ($${Math.round(vol24hUsd).toLocaleString("en-US")}).${poolNote}`
+    : `Pay ${tokenAmount} ${sym} (~${fiatAmount} ${fiat.toUpperCase()}). Caution: thin liquidity ($${Math.round(vol24hUsd).toLocaleString("en-US")}).${poolNote}`;
 
   return {
     tokenSymbol: sym,
@@ -67,6 +85,7 @@ export function buildSolanaPayQuote({
     tokenAmount,
     usdEquivalent,
     vol24hUsd,
+    poolReserveUsd,
     liquidityOk,
     solanaPayUri,
     plainEnglishSummary,

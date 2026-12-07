@@ -30,3 +30,9 @@ test("includes CoinGecko attribution", () => {
   const q = buildSolanaPayQuote({ rates: sampleRates, fiatAmount: 10, fiatCurrency: "usd", tokenSymbol: "SOL" });
   assert.ok(q.attribution.includes("CoinGecko"));
 });
+
+test("flags thin DEX pool reserve when poolReserveUsd < $25,000", () => {
+  const q = buildSolanaPayQuote({ rates: sampleRates, fiatAmount: 10, fiatCurrency: "usd", tokenSymbol: "JUP", poolReserveUsd: 12000 });
+  assert.equal(q.liquidityOk, false);
+  assert.ok(q.plainEnglishSummary.includes("12,000"));
+});
